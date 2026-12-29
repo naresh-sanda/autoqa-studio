@@ -1,0 +1,25 @@
+# Maven / Java
+target/
+*.class
+*.jar
+*.war
+*.ear
+*.log
+
+# IDE
+.idea/
+*.iml
+.vscode/
+.classpath
+.project
+.settings/
+
+# Local runtime artifacts & secrets
+storage/
+.env
+.env.local
+application-local.yml
+
+# OS
+.DS_Store
+Thumbs.db

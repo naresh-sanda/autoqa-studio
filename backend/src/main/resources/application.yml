@@ -1,0 +1,41 @@
+spring:
+  application:
+    name: autoqa-studio-backend
+  threads:
+    virtual:
+      enabled: true
+  datasource:
+    url: ${AUTOQA_DB_URL:jdbc:mysql://localhost:3306/autoqa_studio?createDatabaseIfNotExist=true&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC}
+    username: ${AUTOQA_DB_USER:autoqa}
+    password: ${AUTOQA_DB_PASSWORD:autoqa_dev_password}
+    driver-class-name: com.mysql.cj.jdbc.Driver
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    open-in-view: false
+    properties:
+      hibernate:
+        format_sql: false
+        jdbc:
+          time_zone: UTC
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+    baseline-on-migrate: true
+
+server:
+  port: ${PORT:8080}
+
+autoqa:
+  cors:
+    allowed-origins: ${AUTOQA_CORS_ORIGINS:http://localhost:5173,http://localhost:3000}
+  jwt:
+    secret: ${AUTOQA_JWT_SECRET:dev-only-autoqa-studio-jwt-signing-secret-change-in-prod-256bit}
+    expiration-ms: ${AUTOQA_JWT_EXPIRATION_MS:86400000}
+  crypto:
+    master-key: ${AUTOQA_MASTER_KEY:dev-only-autoqa-studio-aes256-master-key-change-in-prod}
+  ssrf:
+    allow-private-networks: ${AUTOQA_SSRF_ALLOW_PRIVATE:false}
+    allowed-hosts: ${AUTOQA_SSRF_ALLOWED_HOSTS:}
+  seed:
+    enabled: ${AUTOQA_SEED_ENABLED:true}
