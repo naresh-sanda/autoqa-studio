@@ -1,0 +1,51 @@
+services:
+  mysql:
+    image: mysql:8.4
+    container_name: autoqa-studio-mysql
+    restart: unless-stopped
+    environment:
+      MYSQL_DATABASE: autoqa_studio
+      MYSQL_USER: autoqa
+      MYSQL_PASSWORD: autoqa_dev_password
+      MYSQL_ROOT_PASSWORD: root_dev_password
+    ports:
+      - "3306:3306"
+    volumes:
+      - autoqa_mysql_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "root", "-proot_dev_password"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  backend:
+    build:
+      context: ./backend
+    container_name: autoqa-studio-backend
+    restart: unless-stopped
+    depends_on:
+      mysql:
+        condition: service_healthy
+    environment:
+      AUTOQA_DB_URL: jdbc:mysql://mysql:3306/autoqa_studio?createDatabaseIfNotExist=true&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC
+      AUTOQA_DB_USER: autoqa
+      AUTOQA_DB_PASSWORD: autoqa_dev_password
+      AUTOQA_CORS_ORIGINS: http://localhost:5173,http://localhost:3000
+    ports:
+      - "8080:8080"
+    volumes:
+      - autoqa_artifacts:/app/storage
+
+  frontend:
+    build:
+      context: ./frontend
+    container_name: autoqa-studio-ui
+    restart: unless-stopped
+    depends_on:
+      - backend
+    ports:
+      - "5173:80"
+
+volumes:
+  autoqa_mysql_data:
+  autoqa_artifacts:
