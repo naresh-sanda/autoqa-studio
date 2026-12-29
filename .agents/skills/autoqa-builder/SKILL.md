@@ -11,11 +11,22 @@ Use this skill whenever you are building, modifying, debugging, or verifying any
 Before making changes, inspect these canonical project documents:
 1. `.antigravity/rules.md` — non-negotiable coding, security, Playwright, and LLM guardrails.
 2. `docs/ARCHITECTURE.md` — system architecture, package structure, execution flows, and the full MySQL 8 schema.
-3. `prompts/02-llm-system-prompts.md` — runtime LLM prompt contracts and JSON output schemas for the Java backend.
+3. `docs/SPRINT_PLAN.md` — active 8-sprint backlog, story IDs (`S1-01`..`S8-06`), and sprint exit gates.
+4. `prompts/02-llm-system-prompts.md` — runtime LLM prompt contracts and JSON output schemas for the Java backend.
+5. `docs/diagrams/` — visual reference for security boundaries, self-healing state machine, custom rules inheritance, and multi-modal QA pipelines.
 
 ---
 
-## 2. Vertical-Slice Development Workflow
+## 2. Sprint Execution Loop
+When asked to build a sprint or story from `docs/SPRINT_PLAN.md`:
+1. **Scope the Sprint/Story**: Identify exact story IDs (e.g., `S1-01` through `S1-07`) and confirm all prerequisite Flyway migrations and entities exist.
+2. **Build in Vertical Slices**: Follow the DB → Backend → Engine → Controller/SSE → Frontend order below so every story is runnable end-to-end.
+3. **Respect Rules & Guardrails**: Verify tenant isolation, AES-256-GCM encryption, SSRF protection, secret redaction, and zero `Thread.sleep` calls.
+4. **Verify Against Exit Gate**: Run `mvn test`, `npm run build`, and any sprint-specific smoke checks before marking the sprint complete.
+
+---
+
+## 3. Vertical-Slice Development Workflow
 Build features end-to-end in clean vertical slices rather than disconnected stubs:
 
 1. **Database Migration (Flyway)**
@@ -40,7 +51,7 @@ Build features end-to-end in clean vertical slices rather than disconnected stub
 
 ---
 
-## 3. Standard Commands
+## 4. Standard Commands
 
 ### Backend (`autoqa-studio/backend`)
 - Compile & run unit tests:
@@ -76,7 +87,7 @@ Build features end-to-end in clean vertical slices rather than disconnected stub
 
 ---
 
-## 4. Common Implementation Recipes
+## 5. Common Implementation Recipes
 
 ### A. Adding a New UI/API Test Step Action
 1. Add the enum constant to `StepActionType` (e.g., `UPLOAD_FILE`, `ASSERT_API_JSON_PATH`, `SWITCH_IFRAME`).
@@ -103,13 +114,25 @@ Build features end-to-end in clean vertical slices rather than disconnected stub
 6. Record the result in `locator_healing_events` regardless of whether the retry succeeded or failed. If auto-promoted or approved, update both `test_steps` and `test_cases.cached_action_plan_json`.
 
 ### D. Action Plan Compilation & Caching Flow
-1. On run trigger (or explicit `POST /api/v1/cases/{id}/compile`), compute `planCacheHash` from `natural_lang_prompt` + `projects.global_rules`.
-2. If `cached_action_plan_json` exists and `plan_cache_hash` matches, execute deterministically with **zero LLM calls** and inject `input_payload_json` via each step's `inputKey`.
+1. On run trigger (or explicit `POST /api/v1/cases/{id}/compile`), compute `planCacheHash` from `natural_lang_prompt` + resolved AI `testing_rules` (`RuleResolutionService`).
+2. If `cached_action_plan_json` exists and `plan_cache_hash` matches, execute deterministically with **zero LLM calls** and inject `input_payload_json` (or CSV/JSON dataset rows) via each step's `inputKey`.
 3. On cache miss, open the target URL in Playwright, extract its Accessibility Tree, call `NL_TO_TEST_STEPS_V1`, persist the compiled plan into `cached_action_plan_json` (and sync `test_steps`), then execute.
+
+### E. Adding a Custom Testing Rule (4-Tier Rules Engine)
+1. Determine whether the rule is `AI_INSTRUCTION` (injected into LLM prompts and included in `plan_cache_hash`) or `EXECUTABLE_GUARDRAIL` (evaluated deterministically at zero LLM cost).
+2. For `EXECUTABLE_GUARDRAIL`, implement a `GuardrailEvaluator` bean registered with `ExecutableRuleEnforcer`:
+   - `PRE_STEP`: e.g., `PROD` destructive-action blocker or custom spinner/loader auto-wait.
+   - `POST_STEP`: e.g., uncaught JS console error policy, unexpected HTTP 5xx policy, PII/secret-leak scan, or SLA/Web Vitals/WCAG budget check.
+3. Ensure `RuleResolutionService` merges rules in `WORKSPACE -> PROJECT -> SUITE -> CASE` order so narrower scopes cleanly override broader defaults.
+
+### F. Adding a Multi-Modal Quality Audit (Visual / WCAG / Web Vitals / Auth)
+1. **Visual Regression**: Capture Playwright screenshot with dynamic-region masks, compare against approved `visual_baselines`, store diff image & ratio in `visual_diff_results`, and fail if `diffPercent > ruleBudget`.
+2. **Accessibility (WCAG)**: Inject `axe-core` via Playwright `page.addScriptTag`, execute `axe.run()`, persist violations in `a11y_audit_results`, and enforce severity budgets.
+3. **Auth Profiles (`storageState` + TOTP)**: Encrypt persisted `storageState` JSON via `CryptoService` in `auth_profiles`, inject into `BrowserContextOptions` on run start, and mask any TOTP codes generated by `GENERATE_TOTP`.
 
 ---
 
-## 5. Verification Checklist
+## 6. Verification Checklist
 Before reporting a task complete:
 - [ ] All Flyway migrations are sequential and idempotent.
 - [ ] `mvn test` passes with zero errors.
